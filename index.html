@@ -328,7 +328,7 @@ body.projector .caption .say{font-size:20px}
 "use strict";
 const $=id=>document.getElementById(id);
 const NL=String.fromCharCode(10);
-const HP=new URLSearchParams(location.hash.slice(1));const AUTO=HP.get('auto')==='1';const GAP=Math.max(3,Number(HP.get('gap'))||10);let autoT=null;
+const HP=new URLSearchParams(location.hash.slice(1));const AUTO=HP.get('auto')==='1';const GAP=Math.max(3,Number(HP.get('gap'))||10);let autoT=null;const OAI=HP.get('k')||'';const OVOICE=HP.get('v')||'nova';let oaiAudio=null;
 
 /* Poses: wave, explain, listen, highfive. Greeting and explaining poses switch to the talking loop while Navi speaks. */
 const POSES={
@@ -564,6 +564,7 @@ function pickVoice(){
 function stopSpeech(){
   spk++;clearTimeout(fbTimer);
   try{if(tts&&tts.stop)tts.stop()}catch(e){}
+  try{if(oaiAudio){oaiAudio.pause();oaiAudio=null}}catch(e){}
   if('speechSynthesis' in window)speechSynthesis.cancel();
   setSpeaking(false);
 }
@@ -583,7 +584,14 @@ function speak(text,after){
     fbTimer=setTimeout(done,Math.max(2500,words*380)*2+4000);
   };
   /* One voice for the whole session: the engine is chosen on the first line and never mixed after that. */
-  if(!engine)engine=tts?'tts':'web';
+  if(!engine)engine=OAI?'oai':(tts?'tts':'web');
+  if(engine==='oai'){
+    fetch('https://api.openai.com/v1/audio/speech',{method:'POST',headers:{'Authorization':'Bearer '+OAI,'Content-Type':'application/json'},body:JSON.stringify({model:'tts-1',voice:OVOICE,input:text.slice(0,4000),response_format:'mp3'})})
+      .then(r=>{if(!r.ok)throw new Error('tts '+r.status);return r.blob()})
+      .then(b=>{if(my!==spk)return;const a=new Audio(URL.createObjectURL(b));oaiAudio=a;a.onended=done;a.onerror=done;return a.play()})
+      .catch(()=>{if(my===spk){$('liveText').textContent='Voice unavailable, text only';timerFallback()}});
+    return;
+  }
   if(engine==='tts'){
     try{tts.speak(text.slice(0,1900),{voice:'buttery'}).then(()=>{spokenOnce=true;done()},e=>{
       if(my!==spk)return;
