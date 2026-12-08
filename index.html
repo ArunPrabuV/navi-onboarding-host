@@ -1,0 +1,796 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Navi Onboarding Host</title>
+<meta name="claude:search" content="Presenter tool for a weekly Mac onboarding session. A robot host called Navi walks new hires through the setup slides one step at a time, speaking each step aloud, with a cohort progress board, wait timers, an Ask Navi helper and a wrap-up summary. Light and dark themes; looks like a clean slide-deck presenter app.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: slide-first stage with Navi, caption and cohort board on the right; "Navi first" swaps the columns. */
+:root{
+  --bg:#f3f6f9; --panel:#ffffff; --fg:#10202e; --muted:#5a6b7a; --line:#d9e1e8;
+  --accent:#1f6fe0; --accent-fg:#ffffff; --warm:#f2b01e; --ok:#17835a; --warn:#c7791a; --bad:#c9373d; --chip:#e8eef5;
+  --f-display:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c1620; --panel:#14222f; --fg:#e6eef5; --muted:#93a5b5; --line:#263a4b; --accent:#5aa2ff; --accent-fg:#06121f;
+  --warm:#f2b01e; --ok:#43c490; --warn:#e9a24a; --bad:#ff7a80; --chip:#1c3043; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1620; --panel:#14222f; --fg:#e6eef5; --muted:#93a5b5; --line:#263a4b; --accent:#5aa2ff; --accent-fg:#06121f;
+  --warm:#f2b01e; --ok:#43c490; --warn:#e9a24a; --bad:#ff7a80; --chip:#1c3043; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:18px 48px}
+img,video{max-width:100%}
+.wrap{max-width:1360px;margin:0 auto}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+h1{font-size:24px} h2{font-size:18px} h3{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-family:var(--f-body);font-weight:700}
+
+header.top{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.brand img{width:50px;height:50px;border-radius:50%;object-fit:cover;object-position:50% 20%;border:2px solid var(--accent)}
+.brand p{margin:0;color:var(--muted);font-size:14px}
+.top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(0,0,0,.03)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 14px;font-weight:500;transition:border-color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--panel))}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+button.primary:hover:not(:disabled){filter:brightness(1.06)}
+button.subtle{font-size:13px;padding:5px 10px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea,input[type=text],input[type=password],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+label{display:block;font-weight:600;margin-bottom:5px;font-size:14px}
+.hint{color:var(--muted);font-size:13px;margin:4px 0 0}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.toggles label{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:0 0 8px;cursor:pointer}
+.toggles input{margin-top:4px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+.session{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:20px;align-items:start}
+.stage{min-width:0;display:flex;flex-direction:column;gap:14px}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+body.navi-first .session{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+body.navi-first .side{order:-1}
+body.navi-first .caption .say{font-size:21px}
+body.navi-first .caption{padding:18px 20px}
+
+.frame{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.05)}
+.frame .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.frame .bar b{color:var(--fg);font-family:var(--f-display);font-size:17px}
+.shot{background:#fff;aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.shot img.slide-img{width:100%;height:100%;object-fit:contain;display:block}
+
+.dynamic-slide{width:100%;height:100%;padding:24px 28px;overflow-y:auto;background:var(--panel);color:var(--fg);display:flex;flex-direction:column;gap:14px}
+.region-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.region-tabs button{padding:5px 12px;font-size:13px;border-radius:99px}
+.region-tabs button.active{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.cred-wrap{overflow-x:auto}
+.cred-table{width:100%;border-collapse:collapse;font-size:14px}
+.cred-table th,.cred-table td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.cred-table th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--bg)}
+.cred-table code,.dynamic-slide code{font-family:ui-monospace,Menlo,monospace;background:var(--chip);padding:2px 6px;border-radius:4px;font-size:13px}
+.dynamic-slide a{color:var(--accent)}
+
+.wait-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line))}
+.wait-timer{font-family:var(--f-display);font-size:22px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+
+.bot-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.botframe{position:relative;background:#0b1620;aspect-ratio:16/9;overflow:hidden}
+.botframe video,.botframe img.pose-img{width:100%;height:100%;object-fit:cover;display:block}
+.botframe.speaking img.pose-img{animation:bob 1.2s ease-in-out infinite}
+@keyframes bob{50%{transform:scale(1.025) translateY(-2px)}}
+.bot-badges{position:absolute;left:12px;top:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.live{font-size:12px;font-weight:600;color:#fff;background:rgba(12,22,32,.72);border-radius:99px;padding:4px 11px;display:flex;align-items:center;gap:6px}
+.live .dot{width:8px;height:8px;border-radius:50%;background:#93a5b5}
+.live.speaking .dot{background:var(--warm);box-shadow:0 0 8px var(--warm);animation:pulse 1s infinite}
+.pose-tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:rgba(31,111,224,.85);border-radius:99px;padding:3px 10px}
+@keyframes pulse{50%{transform:scale(1.3);opacity:.7}}
+@media (prefers-reduced-motion:reduce){.botframe.speaking img.pose-img,.live.speaking .dot{animation:none}}
+
+.caption{padding:14px 16px;border-top:1px solid var(--line)}
+.caption .who{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+.caption .say{font-size:17px;line-height:1.5;margin:0}
+.secret{margin-top:10px;padding:9px 12px;border:1px dashed var(--warm);border-radius:8px;background:color-mix(in srgb,var(--warm) 12%,transparent);font-size:14px}
+.secret code{font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:600}
+
+.progress-wrap{display:flex;align-items:center;gap:10px}
+.progress{flex:1;height:7px;background:var(--chip);border-radius:4px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.controls .grow{flex:1}
+.steps{display:flex;flex-wrap:wrap;gap:4px}
+.steps button{padding:3px 8px;font-size:12px;border-radius:6px}
+.steps button.cur{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+.steps button.done{color:var(--muted);background:var(--bg)}
+
+.readiness{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--chip);color:var(--fg)}
+.readiness.all-ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.board{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:300px;overflow-y:auto;padding-right:2px}
+.person{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.person.focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent)}
+.person .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.person .em{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.pill{font-size:11px;font-weight:600;border-radius:99px;padding:2px 8px;border:1px solid var(--line);background:var(--chip)}
+.pill.ok{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.pill.help{color:var(--bad);border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.person button{padding:3px 8px;font-size:12px}
+
+.qa textarea{min-height:56px;resize:vertical}
+.answer{margin-top:10px;white-space:pre-wrap;font-size:14px;line-height:1.45;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.answer:empty{display:none}
+.links a{color:var(--accent);text-decoration:none;font-weight:500}
+.links a:hover{text-decoration:underline}
+
+body.projector .qa-card,body.projector .steps{display:none!important}
+body.projector .session{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+body.projector .caption .say{font-size:20px}
+.end ul{padding-left:18px}
+@media (max-width:920px){.grid2,.session,body.navi-first .session{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <img src="pub/navi_wave.jpg" alt="Navi, the IT Helpdesk robot">
+      <div>
+        <h1>Navi Onboarding Host</h1>
+        <p>Freshworks IT host for the weekly Mac setup session.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="layoutBtn" class="subtle" hidden title="Swap the slide and Navi columns">Layout: Slide first</button>
+      <button id="projBtn" class="subtle" hidden title="Hide Q&amp;A and the step jump bar for the room screen">Projector mode</button>
+      <button id="themeBtn" class="subtle" title="Toggle light or dark theme">Theme</button>
+    </div>
+  </header>
+
+  <!-- SETUP -->
+  <section id="setup" class="grid2">
+    <div class="stack">
+      <div class="panel">
+        <div class="row">
+          <h2>1. This week's cohort</h2>
+          <div class="row" style="gap:6px">
+            <label class="subtle" style="margin:0;cursor:pointer;border:1px solid var(--line);padding:5px 10px;border-radius:8px;font-weight:500">
+              Import CSV <input type="file" id="csvFile" accept=".csv,.txt" hidden>
+            </label>
+            <button id="clearRoster" class="subtle" type="button">Clear saved list</button>
+          </div>
+        </div>
+        <p class="hint">One person per line: <b>Name, Azure login ID, Region</b>. Only the name is required. The list is remembered in this browser only.</p>
+        <label for="roster" style="margin-top:12px">Attendees</label>
+        <textarea id="roster" rows="8" placeholder="Alex Example, alex.example@example.com, US&#10;Sam Sample, sam.sample@example.com, EU&#10;Priya Placeholder, priya.placeholder@example.com, India"></textarea>
+        <div style="margin-top:12px">
+          <label for="sessionName">Session label</label>
+          <input type="text" id="sessionName" value="Freshworks Mac Onboarding">
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>2. This week's secrets</h2>
+        <p class="hint">Kept in memory for this session only. Shown on screen only at the step that needs them, and never spoken. The deck had three different Wi-Fi passwords on three slides, so enter the current one here once.</p>
+        <div class="grid2" style="margin-top:12px;gap:12px">
+          <div><label for="ssid">Onboarding Wi-Fi name</label><input type="text" id="ssid" value="FRSH-Guest"></div>
+          <div><label for="wifipw">Onboarding Wi-Fi password</label><input type="password" id="wifipw" autocomplete="off"></div>
+        </div>
+        <div style="margin-top:12px">
+          <label for="defpw">Default first-login password</label>
+          <input type="password" id="defpw" autocomplete="off">
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel toggles">
+        <h2>3. Which slides to run</h2>
+        <p class="hint">The four Jamf and Welcome slides were hidden in the deck, so they start off, as the presenter ran it.</p>
+        <div style="margin-top:12px">
+          <label><input type="checkbox" id="tCreds" checked> Cohort login directory slide (built from the list above)</label>
+          <label><input type="checkbox" id="t13" checked> Alternate: join a hidden Wi-Fi network</label>
+          <label><input type="checkbox" id="t15"> Step 7: Welcome screen</label>
+          <label><input type="checkbox" id="t35"> Step 27: Azure sign-in appears again</label>
+          <label><input type="checkbox" id="t36"> Step 28: Jamf Conditional Access prompt</label>
+          <label><input type="checkbox" id="t37"> Step 29: Jamf Device Compliance confirmation</label>
+        </div>
+      </div>
+
+      <div class="panel toggles">
+        <h2>4. Voice</h2>
+        <label><input type="checkbox" id="voice" checked> Navi speaks each step aloud</label>
+        <div style="margin-top:8px" id="voiceSelWrap">
+          <label for="voiceSelect" style="font-weight:500;font-size:13px">Browser voice (used if the Claude voice is not available)</label>
+          <select id="voiceSelect"><option value="">System default</option></select>
+        </div>
+        <p class="hint">Navi uses four poses: Greeting, Explaining, Checking in and High-five. While he speaks, an explaining or greeting pose switches to a short talking loop. It is not lip-synced.</p>
+      </div>
+
+      <button class="primary" id="start" style="padding:13px 18px;font-size:16px">Launch session</button>
+      <p class="hint" id="startErr" role="alert" style="color:var(--bad)"></p>
+    </div>
+  </section>
+
+  <!-- SESSION -->
+  <section id="session" class="session" hidden>
+    <div class="stage">
+      <div class="frame">
+        <div class="bar"><b id="stepTitle"></b><span id="stepCount"></span></div>
+        <div class="shot" id="shot"></div>
+      </div>
+
+      <div class="wait-banner" id="waitBanner" hidden>
+        <div>
+          <strong>Your Mac is working on this</strong>
+          <div class="hint" style="margin:2px 0 0" id="waitHint">The timer is a rough guide. Move on when the screen on the Mac says it is finished.</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="wait-timer" id="waitTimer">03:00</span>
+          <button id="waitToggle" class="subtle">Start timer</button>
+          <button id="waitMore" class="subtle" title="Add one minute">+1 min</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress"><i id="prog"></i></div>
+        <span class="hint" id="pctLabel" style="margin:0;font-variant-numeric:tabular-nums">0%</span>
+      </div>
+
+      <div class="controls">
+        <button id="back">Back</button>
+        <button id="again">Say it again</button>
+        <button id="mfaClip" hidden>Hear Navi explain MFA</button>
+        <span class="grow"></span>
+        <button id="end">End session</button>
+        <button class="primary" id="next">Next step</button>
+      </div>
+
+      <div class="steps" id="stepNav" aria-label="Jump to step"></div>
+    </div>
+
+    <div class="side">
+      <div class="bot-card">
+        <div class="botframe" id="botframe">
+          <video id="botVid" poster="pub/navi_wave.jpg" playsinline preload="auto" hidden></video>
+          <img id="botImg" class="pose-img" src="pub/navi_wave.jpg" alt="Navi, IT Helpdesk host">
+          <div class="bot-badges">
+            <span class="live" id="liveBadge"><span class="dot"></span><span id="liveText">Ready</span></span>
+            <span class="pose-tag" id="poseTag">Greeting</span>
+          </div>
+        </div>
+        <div class="caption" aria-live="polite">
+          <div class="who"><span>Navi says</span><span id="checkInLabel" style="color:var(--accent)"></span></div>
+          <p class="say" id="say"></p>
+          <div class="secret" id="secret" hidden></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <h3>Cohort progress</h3>
+          <div class="row" style="gap:6px">
+            <span class="readiness" id="readinessBadge">0 / 0 ready</span>
+            <button id="markAllDone" class="subtle" title="Mark everyone ready on this step">All done</button>
+          </div>
+        </div>
+        <div class="board" id="board"></div>
+      </div>
+
+      <div class="panel qa qa-card">
+        <h3>Ask Navi</h3>
+        <textarea id="q" placeholder="A question from the room, for example: my QR code will not scan" aria-label="Question for Navi"></textarea>
+        <div class="controls" style="margin-top:8px">
+          <button id="ask" class="primary">Ask Navi</button>
+          <span class="hint" id="qHint"></span>
+        </div>
+        <div class="answer" id="answer" aria-live="polite"></div>
+      </div>
+
+      <div class="panel links">
+        <h3>Freshworks IT support</h3>
+        <p style="margin:6px 0 0;font-size:13px">
+          Slack: <b>#LiveIT</b> · Portal: <a href="https://freshworks.freshservice.com" target="_blank" rel="noopener">freshworks.freshservice.com</a><br>
+          Apps: <a href="https://myapps.microsoft.com" target="_blank" rel="noopener">myapps.microsoft.com</a> · If the portal is down: <b>ithelp@freshworks.com</b>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- WRAP-UP -->
+  <section id="done" class="panel end" hidden>
+    <h2>Session summary</h2>
+    <div id="summary" style="margin-top:10px"></div>
+    <div class="controls" style="margin-top:16px">
+      <button id="copy">Copy summary</button>
+      <button id="again2" class="primary">Set up next week's session</button>
+    </div>
+    <p class="hint" id="copyNote"></p>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const NL=String.fromCharCode(10);
+
+/* Poses: wave, explain, listen, highfive. Greeting and explaining poses switch to the talking loop while Navi speaks. */
+const POSES={
+  wave:{src:'pub/navi_wave.jpg',label:'Greeting'},
+  explain:{src:'pub/navi_explain.jpg',label:'Explaining'},
+  listen:{src:'pub/navi_listen.jpg',label:'Checking in'},
+  highfive:{src:'pub/navi_highfive.jpg',label:'High-five'}
+};
+const TALK_LOOP_POSES=new Set(['wave','explain','listen','highfive']);
+const LOOP_SRC='pub/navi_intro.mp4';
+const MFA_EXPLAIN="Two-factor verification means signing in needs two things: your password, and an approval from your phone. In the next few steps you will link Microsoft Authenticator on your phone to your work account. After that, each new sign-in asks you to approve a number in the app, so a stolen password alone is not enough.";
+
+/* Step wording follows the deck text and what the slide screenshots show. */
+const STEPS=[
+ {s:2, key:'pre', pose:'wave', t:'Before we start: Microsoft Authenticator',
+  say:"Before we begin, everyone needs Microsoft Authenticator on their phone. Open the Play Store on Android or the App Store on iOS and install it. {who}, can you confirm it is installed?"},
+ {s:0, key:'creds', hid:'tCreds', pose:'explain', t:'Your Azure login IDs',
+  say:"Here are the Azure login IDs for today's cohort. Find your name on the screen or on the cohort board. You will use your ID in Step 8."},
+ {s:8, pose:'explain', t:'Step 1: Language',
+  say:"Step 1. Select your language from the setup screen, then click the arrow to continue. {who}, which language did you pick?"},
+ {s:9, pose:'explain', t:'Step 2: Country or region',
+  say:"Step 2. Select your country or region from the setup page and click Continue."},
+ {s:10, pose:'explain', t:'Step 3: Set up as new',
+  say:"Step 3. On the Transfer Your Data screen, click Set up as new and then Continue. {who}, do you see the same screen?"},
+ {s:11, pose:'explain', t:'Step 4: Written and spoken languages',
+  say:"Step 4. On the Written and Spoken Languages screen, click Continue and proceed."},
+ {s:12, pose:'listen', t:'Step 5: Onboarding Wi-Fi', secret:'wifi',
+  say:"Step 5. Select the onboarding Wi-Fi network, enter the password shown under my caption, and click Continue. {who}, tell me once you are connected."},
+ {s:13, pose:'explain', alt:'t13', t:'Alternate: join a hidden Wi-Fi network', secret:'wifi',
+  say:"If you cannot see the network, open the network settings and select Others. Type the network name exactly as shown, enter the password, and click Connect."},
+ {s:14, pose:'listen', t:'Step 6: Remote Management',
+  say:"Step 6. You will see the Remote Management screen. Click Enroll. {who}, do you see that screen?"},
+ {s:15, pose:'explain', hid:'t15', t:'Step 7: Welcome screen',
+  say:"Step 7. You will see the Welcome screen. Click Next."},
+ {s:16, pose:'explain', t:'Step 8: Microsoft sign-in',
+  say:"Step 8. On the Microsoft login screen, enter your Azure ID and click Next. {who}, your Azure ID is on the cohort board."},
+ {s:17, pose:'listen', t:'Step 9: One-time password', secret:'pw',
+  say:"Step 9. Enter the one-time password shown under my caption and click Sign in, the button the red arrow points to."},
+ {s:18, pose:'listen', mfa:true, t:'Step 10: More information required (MFA)',
+  say:"Step 10. After the temporary password you will see the More information required page, which sets up two-factor verification. Click Next. Press the button under the slide if you want me to explain MFA."},
+ {s:19, pose:'explain', t:'Step 11: Install Authenticator page',
+  say:"Step 11. Click Next on the Install Microsoft Authenticator page. You already did this at the start. {who}, ready to scan?"},
+ {s:20, pose:'explain', t:'Step 12: Show the QR code',
+  say:"Step 12. Click Next a couple of times until you see the QR code."},
+ {s:21, pose:'listen', t:'Step 13: Add the account in Authenticator',
+  say:"Step 13. Open Microsoft Authenticator on your phone, tap Add account, choose Work or school account, then choose Scan QR code."},
+ {s:22, pose:'listen', t:'Step 14: Approve the number',
+  say:"Step 14. After scanning the code, click Next, then approve the number in the Authenticator app on your phone. {who}, did the approval go through?"},
+ {s:23, pose:'listen', t:'Step 15: Set a new password', secret:'pw',
+  say:"Step 15. A popup asks you to update your password. Enter the current password shown under my caption, then your new password. Choose one only you know."},
+ {s:24, pose:'listen', waitSec:180, t:'Step 16: Wait while the Mac gets ready',
+  say:"Step 16. Wait until the application is getting ready. This takes a few minutes, so please be patient."},
+ {s:25, pose:'highfive', t:'Step 17: Finished',
+  say:"Step 17. When the application is complete, click Continue once it says finished."},
+ {s:26, pose:'explain', t:'Step 18: Location Services',
+  say:"Step 18. Enable Location Services on this Mac and click Continue. {who}, is that ticked?"},
+ {s:27, pose:'explain', t:'Step 19: Welcome to Mac',
+  say:"Step 19. Click Continue on the Welcome to Mac screen."},
+ {s:28, pose:'listen', t:'Step 20: Create account',
+  say:"Step 20. Re-enter your updated password and click Create account."},
+ {s:29, pose:'explain', t:'Step 21: Log in to the Mac',
+  say:"Step 21. Click Continue and you will log in to the Mac."},
+ {s:30, pose:'listen', waitSec:300, t:'Step 22: Apps installing',
+  say:"Step 22. After you log in, the apps install by themselves. The screen lists seven items, including Rosetta, Slack, Global Protect and Zoom. Do not restart or shut down the Mac until it finishes."},
+ {s:31, pose:'highfive', t:'Step 23: Setup complete',
+  say:"Step 23. When you see Setup complete, click Continue. {who}, are you at that screen?"},
+ {s:32, pose:'explain', t:'Step 24: Company Portal Registration',
+  say:"Step 24. In Self Service, find Company Portal Registration and click Install."},
+ {s:33, pose:'listen', t:'Step 25: Sign in to Company Portal',
+  say:"Step 25. When the install finishes, Company Portal opens by itself. Click Sign in and use your Azure ID and password."},
+ {s:34, pose:'highfive', t:"Step 26: You're all set",
+  say:"Step 26. Company Portal will say You're all set. Click Done. The portal closes by itself."},
+ {s:35, pose:'explain', hid:'t35', t:'Step 27: Azure sign-in again',
+  say:"Step 27. The Azure sign-in page pops up by itself. Sign in again."},
+ {s:36, pose:'listen', hid:'t36', t:'Step 28: Jamf Conditional Access',
+  say:"Step 28. A Jamf Conditional Access pop-up appears. Enter your Mac password and click Always Allow. Do not press the Return key."},
+ {s:37, pose:'highfive', hid:'t37', t:'Step 29: Device compliance confirmed',
+  say:"Step 29. Company Portal confirms that this device is enrolled with Jamf Device Compliance."},
+ {s:39, pose:'explain', t:'Two rules every new hire follows',
+  say:"Before we wrap up, two rules. Do not link personal accounts, such as personal Google, Apple or Microsoft accounts or personal cloud storage, to your work laptop. And do not store personal data on company systems, like family photos or banking and health documents. IT may need to wipe or access the device, and personal content could be lost."},
+ {s:0, key:'links', pose:'highfive', t:'Where to get help',
+  say:"If you need help later, ask in the LiveIT channel on Slack, or raise a request on the Freshservice portal. If the portal is not reachable, email ithelp at freshworks dot com. Your apps are all at myapps dot microsoft dot com. {all}, welcome to Freshworks!"}
+];
+
+/* Facts the Ask Navi box may use, all taken from the deck and its screenshots. */
+const EXTRA_FACTS=[
+ "Step 22 installs seven items: Rosetta Installation, Slack, Global Protect, Zoom, Dock Onboarding, Get User Details and Update Inventory. The screen says not to restart or shut down the computer.",
+ "Support: Slack channel #LiveIT, the Freshservice portal at freshworks.freshservice.com, and ithelp@freshworks.com if the portal is not reachable. Apps are at myapps.microsoft.com."
+];
+const KB=STEPS.map(x=>x.t+": "+x.say.replace(/\{who\}, |\{all\}, /g,'').replace(/\{who\}/g,'the attendee')).concat(EXTRA_FACTS).join(NL);
+
+/* Offline answers for when Claude is not available. Whole-word matches only. */
+const FAQ_RULES=[
+  {keys:['qr','scan','scanning','authenticator','mfa','two-factor','approve'], ans:"Steps 12 to 14: click Next until the QR code appears. On your phone open Microsoft Authenticator, tap Add account, choose Work or school account, then Scan QR code. After scanning, click Next on the Mac and approve the number in the app. If it still fails, flag Help on the board."},
+  {keys:['wifi','wi-fi','ssid','hidden','network'], ans:"Step 5 uses the onboarding Wi-Fi shown under my caption. If you cannot see it, open the network settings, choose Others, type the network name exactly, enter the password and click Connect."},
+  {keys:['always allow','keychain','jamf','conditional access','return'], ans:"Step 28: when the Jamf Conditional Access pop-up appears, enter your Mac password and click Always Allow. Do not press the Return key."},
+  {keys:['company portal','self service','registration'], ans:"Steps 24 to 26: in Self Service, find Company Portal Registration and click Install. Company Portal opens by itself. Sign in with your Azure ID and password and click Done when it says You're all set."},
+  {keys:['stuck','slow','frozen','freeze','installing','installation','rosetta','waiting'], ans:"Steps 16 and 22 take a few minutes and the Mac does the work. Do not restart or shut down. If a screen has not changed for a long time, flag Help on the board or post in #LiveIT."},
+  {keys:['forgot','temporary','default','expired','incorrect','wrong'], ans:"The one-time password is shown under my caption at Step 9, and you replace it with your own at Step 15. If it is rejected, flag Help and an IT helper will come to you."},
+  {keys:['personal','icloud','dropbox','photos'], ans:"Two rules: do not link personal accounts or personal cloud storage to your work laptop, and do not store personal data on company systems."}
+];
+
+let roster=[],steps=[],i=-1,focusIdx=0,voiceOn=true,status={},helpLog=[],cfg={},selectedRegion='ALL';
+let waitInterval=null,waitRemaining=0,waitRunning=false;
+let tts=null,sample=null;
+let engine=null,spokenOnce=false,lockedVoice=null;
+let curPose='wave',speaking=false,clip=null,spk=0,fbTimer=null,speakLabel='Speaking';
+
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+/* Optional page capabilities: Claude voice and Claude answers light up when this page is allowed them. */
+(async()=>{
+  try{if(typeof claude!=='undefined'){
+    try{tts=await claude.use("tts")}catch(e){}
+    try{sample=await claude.use("sample")}catch(e){}
+  }}catch(e){}
+  $('qHint').textContent=sample?"Answers use only the onboarding guide.":"Quick answers from the onboarding guide.";
+  $('voiceSelWrap').hidden=!!tts;
+})();
+$('qHint').textContent="Quick answers from the onboarding guide.";
+
+/* Roster */
+function splitCsv(line){
+  const out=[];let cur='',q=false;
+  for(const ch of line){
+    if(ch==='"'){q=!q}
+    else if(ch===','&&!q){out.push(cur.trim());cur=''}
+    else cur+=ch;
+  }
+  out.push(cur.trim());return out;
+}
+function parseRoster(txt){
+  const seen=new Set(),out=[];
+  txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(l=>{
+    const p=splitCsv(l);if(!p[0])return;
+    const key=(p[0]+'|'+(p[1]||'')).toLowerCase();if(seen.has(key))return;seen.add(key);
+    out.push({name:p[0],first:p[0].split(' ')[0].replace(/[^\p{L}\p{N}'-]+$/u,''),email:p[1]||'',region:(p[2]||'').toUpperCase()});
+  });
+  return out;
+}
+function listNames(a){
+  const n=a.map(x=>x.first);
+  return n.length<2?n.join(''):n.slice(0,-1).join(', ')+' and '+n[n.length-1];
+}
+try{const s=localStorage.getItem('navi-roster-v2');if(s)$('roster').value=s}catch(e){}
+$('clearRoster').onclick=()=>{$('roster').value='';try{localStorage.removeItem('navi-roster-v2')}catch(e){}};
+$('csvFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    const lines=String(ev.target.result||'').split(/\r?\n/).filter(Boolean);
+    const body=lines.filter((l,idx)=>!(idx===0&&/name/i.test(l)&&/email|azure|login/i.test(l)));
+    $('roster').value=body.join(NL);
+  };
+  r.readAsText(f);
+};
+
+/* Browser voice fallback list */
+function loadVoices(){
+  if(!('speechSynthesis' in window))return;
+  const vs=speechSynthesis.getVoices(),sel=$('voiceSelect'),cur=sel.value;
+  sel.textContent='';
+  const d=document.createElement('option');d.value='';d.textContent='System default';sel.appendChild(d);
+  vs.forEach((v,idx)=>{const o=document.createElement('option');o.value=String(idx);o.textContent=v.name+' ('+v.lang+')';sel.appendChild(o)});
+  if(cur)sel.value=cur;
+}
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+
+/* Theme, layout, projector */
+$('themeBtn').onclick=()=>{
+  const root=document.documentElement;
+  const cur=root.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  root.setAttribute('data-theme',cur==='dark'?'light':'dark');
+};
+$('layoutBtn').onclick=()=>{
+  const on=document.body.classList.toggle('navi-first');
+  $('layoutBtn').textContent=on?'Layout: Navi first':'Layout: Slide first';
+};
+$('projBtn').onclick=()=>{
+  const on=document.body.classList.toggle('projector');
+  $('projBtn').textContent=on?'Exit projector mode':'Projector mode';
+};
+
+/* Start */
+$('start').onclick=()=>{
+  roster=parseRoster($('roster').value);
+  if(!roster.length){$('startErr').textContent="Add at least one attendee name to start.";return}
+  $('startErr').textContent='';
+  try{localStorage.setItem('navi-roster-v2',$('roster').value)}catch(e){}
+  cfg={ssid:$('ssid').value.trim(),wifipw:$('wifipw').value,defpw:$('defpw').value,
+       session:$('sessionName').value.trim()||'Mac Onboarding',date:new Date().toLocaleDateString()};
+  voiceOn=$('voice').checked;engine=null;spokenOnce=false;lockedVoice=pickVoice();
+  steps=STEPS.filter(x=>(!x.hid||$(x.hid).checked)&&(!x.alt||$(x.alt).checked));
+  status={};helpLog=[];focusIdx=0;selectedRegion='ALL';
+  $('setup').hidden=true;$('session').hidden=false;$('projBtn').hidden=false;$('layoutBtn').hidden=false;
+  document.body.classList.add('navi-first');$('layoutBtn').textContent='Layout: Navi first';
+  buildNav();i=-1;go(0);
+};
+function buildNav(){
+  const n=$('stepNav');n.textContent='';
+  steps.forEach((s,k)=>{const b=el('button','',String(k+1));b.title=s.t;b.onclick=()=>go(k);n.appendChild(b)});
+}
+function who(){return roster[focusIdx%roster.length]}
+
+/* Navi on screen: a pose still, the talking loop, or a full clip */
+function renderBot(){
+  const vid=$('botVid'),img=$('botImg'),p=POSES[curPose]||POSES.explain;
+  $('poseTag').textContent=clip?'Clip':p.label;
+  $('botframe').classList.toggle('speaking',speaking&&!clip);
+  if(clip)return;
+  if(speaking&&TALK_LOOP_POSES.has(curPose)){
+    img.hidden=true;vid.hidden=false;
+    if(vid.getAttribute('src')!==LOOP_SRC){vid.src=LOOP_SRC}
+    vid.muted=true;vid.loop=true;vid.play().catch(()=>{});
+  }else{
+    vid.pause();vid.hidden=true;img.hidden=false;img.src=p.src;
+  }
+}
+function setPose(key){curPose=key;renderBot()}
+function setSpeaking(on,label){
+  speaking=on;
+  $('liveBadge').classList.toggle('speaking',on);
+  $('liveText').textContent=on?(label||'Speaking'):'Ready';
+  renderBot();
+}
+function pickVoice(){
+  if(!('speechSynthesis' in window))return null;
+  const vs=speechSynthesis.getVoices(),idx=$('voiceSelect').value;
+  if(idx!==''&&vs[Number(idx)])return vs[Number(idx)];
+  return vs.find(v=>/^en/i.test(v.lang)&&v.default)||vs.find(v=>/^en/i.test(v.lang))||null;
+}
+function stopSpeech(){
+  spk++;clearTimeout(fbTimer);
+  try{if(tts&&tts.stop)tts.stop()}catch(e){}
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+  setSpeaking(false);
+}
+function speak(text,after){
+  stopSpeech();const my=spk;
+  const done=()=>{if(my!==spk)return;setSpeaking(false);if(after)after()};
+  setSpeaking(true);
+  const words=text.split(/\s+/).length;
+  const timerFallback=()=>{fbTimer=setTimeout(done,Math.max(2500,words*380))};
+  if(!voiceOn){timerFallback();return}
+  const webSpeak=()=>{
+    if(!('speechSynthesis' in window)){timerFallback();return}
+    const u=new SpeechSynthesisUtterance(text);
+    if(lockedVoice)u.voice=lockedVoice;
+    u.rate=1.02;u.onend=done;u.onerror=done;
+    speechSynthesis.speak(u);
+  };
+  /* One voice for the whole session: the engine is chosen on the first line and never mixed after that. */
+  if(!engine)engine=tts?'tts':'web';
+  if(engine==='tts'){
+    try{tts.speak(text.slice(0,1900),{voice:'buttery'}).then(()=>{spokenOnce=true;done()},e=>{
+      if(my!==spk)return;
+      if(e&&e.code==='viewer_stopped'){done();return}
+      if(!spokenOnce){engine='web';webSpeak()}
+      else{done();$('liveText').textContent='Voice unavailable, text only'}
+    })}catch(e){if(!spokenOnce){engine='web';webSpeak()}else timerFallback()}
+    return;
+  }
+  webSpeak();
+}
+function playClip(src,after){
+  stopSpeech();
+  const vid=$('botVid'),img=$('botImg');
+  clip=src;img.hidden=true;vid.hidden=false;
+  vid.src=src;vid.muted=false;vid.loop=false;vid.currentTime=0;
+  $('liveBadge').classList.add('speaking');$('liveText').textContent='Playing clip';
+  const end=()=>{
+    if(clip!==src)return;
+    clip=null;vid.onended=null;
+    $('liveBadge').classList.remove('speaking');$('liveText').textContent='Ready';
+    renderBot();if(after)after();
+  };
+  vid.onended=end;
+  vid.play().catch(()=>{vid.muted=true;vid.play().catch(end)});
+  renderBot();
+}
+function cancelClip(){
+  if(!clip)return;
+  clip=null;const vid=$('botVid');vid.onended=null;vid.pause();
+  $('liveBadge').classList.remove('speaking');$('liveText').textContent='Ready';
+}
+
+/* Wait timer: a rough guide only */
+function setupWaitTimer(sec){
+  clearInterval(waitInterval);waitRunning=false;
+  const b=$('waitBanner');
+  if(!sec){b.hidden=true;return}
+  b.hidden=false;waitRemaining=sec;updateTimer();$('waitToggle').textContent='Start timer';
+}
+function updateTimer(){
+  $('waitTimer').textContent=String(Math.floor(waitRemaining/60)).padStart(2,'0')+':'+String(waitRemaining%60).padStart(2,'0');
+}
+$('waitToggle').onclick=()=>{
+  if(waitRunning){clearInterval(waitInterval);waitRunning=false;$('waitToggle').textContent='Resume timer';return}
+  waitRunning=true;$('waitToggle').textContent='Pause timer';
+  waitInterval=setInterval(()=>{
+    if(waitRemaining>0){waitRemaining--;updateTimer()}
+    else{clearInterval(waitInterval);waitRunning=false;$('waitToggle').textContent='Restart';
+      setPose('listen');speak("Time check. Please look at your Mac. Has it finished?")}
+  },1000);
+};
+$('waitMore').onclick=()=>{waitRemaining+=60;updateTimer()};
+
+/* Cohort login directory slide: names and emails go in as text, never as markup. No password is shown here. */
+function renderCredentialSlide(container){
+  const wrap=el('div','dynamic-slide');
+  const top=el('div','row');
+  top.append(el('h2','','Cohort Azure login IDs'));
+  const regions=['ALL',...new Set(roster.map(r=>r.region).filter(Boolean))];
+  if(regions.length>2){
+    const tabs=el('div','region-tabs');
+    regions.forEach(reg=>{
+      const b=el('button',selectedRegion===reg?'active':'',reg==='ALL'?'All regions':reg);
+      b.onclick=()=>{selectedRegion=reg;renderCredentialSlide(container)};
+      tabs.appendChild(b);
+    });
+    top.append(tabs);
+  }
+  wrap.append(top);
+  const tw=el('div','cred-wrap'),tbl=el('table','cred-table'),thead=el('thead'),hr=el('tr');
+  ['Employee name','Region','Azure login ID'].forEach(h=>hr.appendChild(el('th','',h)));
+  thead.appendChild(hr);tbl.appendChild(thead);
+  const tb=el('tbody');
+  (selectedRegion==='ALL'?roster:roster.filter(r=>r.region===selectedRegion)).forEach(p=>{
+    const tr=el('tr'),n=el('td'),nb=el('b','',p.name);n.appendChild(nb);
+    const c=el('td');c.appendChild(el('code','',p.email||'Ask IT'));
+    tr.append(n,el('td','',p.region||'-'),c);tb.appendChild(tr);
+  });
+  tbl.appendChild(tb);tw.appendChild(tbl);wrap.append(tw);
+  wrap.append(el('p','hint','The one-time password appears on screen at Step 9, not before.'));
+  container.textContent='';container.appendChild(wrap);
+}
+function renderLinksSlide(container){
+  const d=el('div','dynamic-slide');
+  d.append(el('h2','','Freshworks IT support and quick links'));
+  const ul=el('ul');ul.style.cssText='line-height:1.9;font-size:16px;padding-left:18px;margin:0';
+  const li=(label,node)=>{const x=el('li');x.append(el('b','',label+' '));x.append(node);ul.appendChild(x)};
+  const link=u=>{const a=el('a','',u);a.href=u;a.target='_blank';a.rel='noopener';return a};
+  li('All your apps:',link('https://myapps.microsoft.com'));
+  li('IT support portal:',link('https://freshworks.freshservice.com'));
+  li('Slack channel:',el('code','','#LiveIT'));
+  li('If the portal is down:',el('code','','ithelp@freshworks.com'));
+  d.append(ul);
+  container.textContent='';container.appendChild(d);
+}
+
+/* Go to a step */
+function go(k){
+  if(k<0||k>=steps.length)return;
+  if(i>=0&&i!==k)flushHelp();
+  cancelClip();
+  i=k;const st=steps[i];
+  const pct=Math.round(((i+1)/steps.length)*100);
+  $('stepTitle').textContent=st.t;
+  $('stepCount').textContent='Slide '+(i+1)+' of '+steps.length;
+  $('prog').style.width=pct+'%';$('pctLabel').textContent=pct+'%';
+  $('back').disabled=i===0;
+  $('next').textContent=i===steps.length-1?'Finish session':'Next step';
+
+  const shot=$('shot');shot.textContent='';
+  if(st.key==='creds')renderCredentialSlide(shot);
+  else if(st.key==='links')renderLinksSlide(shot);
+  else{const im=el('img','slide-img');im.src='slides/s-'+String(st.s).padStart(2,'0')+'.jpg';im.alt=st.t;shot.appendChild(im)}
+
+  $('mfaClip').hidden=!st.mfa;
+  setupWaitTimer(st.waitSec||0);
+
+  const p=who();status={};focusIdx++;
+  $('checkInLabel').textContent=st.say.indexOf('{who}')>=0?'Checking in: '+p.first:'';
+  const line=st.say.replace(/\{who\}/g,p.first).replace(/\{all\}/g,listNames(roster));
+  const prefix=i===0?"Welcome, "+listNames(roster)+"! I'm Navi from Freshworks IT, and I'll walk you through your Mac setup today. ":'';
+  $('say').textContent=prefix+line;
+  showSecret(st);renderBoard(p);
+  [...$('stepNav').children].forEach((b,idx)=>{b.className=idx===i?'cur':(idx<i?'done':'')});
+
+  setPose(st.pose);
+  /* The intro clip plays first, then Navi speaks the welcome and the step. */
+  if(st.video&&i===0)playClip(st.video,()=>speak(prefix+line));
+  else speak(prefix+line);
+}
+function showSecret(st){
+  const s=$('secret');s.textContent='';s.hidden=true;if(!st.secret)return;
+  const rows=[];
+  if(st.secret==='wifi'){rows.push(['Wi-Fi network',cfg.ssid||'(not set)']);rows.push(['Wi-Fi password',cfg.wifipw||'(not set)'])}
+  if(st.secret==='pw')rows.push(['One-time password',cfg.defpw||'(not set)']);
+  rows.forEach(([a,b])=>{const d=el('div');d.append(a+': ');d.appendChild(el('code','',b));s.appendChild(d)});
+  s.hidden=false;
+}
+
+/* Cohort board */
+function renderBoard(focus){
+  const b=$('board');b.textContent='';let ok=0;
+  roster.forEach((p,k)=>{
+    const s=status[k]||'';if(s==='ok')ok++;
+    const row=el('div','person'+(p===focus?' focus':''));
+    const nm=el('div','nm',p.name);
+    if(p.email||p.region)nm.appendChild(el('span','em',[p.email,p.region].filter(Boolean).join(' · ')));
+    const pill=el('span','pill'+(s==='ok'?' ok':s==='help'?' help':''),s==='ok'?'Ready':s==='help'?'Needs help':'Waiting');
+    const okB=el('button','','Ready'),hB=el('button','','Help');
+    okB.onclick=()=>{status[k]='ok';renderBoard(focus)};
+    hB.onclick=()=>{
+      status[k]='help';setPose('listen');renderBoard(focus);
+      speak(p.first+", I have flagged you for a hand from the IT team. Please stay on this screen.");
+    };
+    row.append(nm,pill,okB,hB);b.appendChild(row);
+  });
+  const badge=$('readinessBadge');
+  badge.textContent=ok+' / '+roster.length+' ready';
+  badge.classList.toggle('all-ok',ok===roster.length&&roster.length>0);
+}
+$('markAllDone').onclick=()=>{
+  roster.forEach((_,k)=>{if(status[k]!=='help')status[k]='ok'});
+  setPose('highfive');
+  renderBoard(roster[(focusIdx-1+roster.length)%roster.length]);
+};
+function flushHelp(){
+  roster.forEach((p,k)=>{
+    if(status[k]==='help'&&!helpLog.some(h=>h.name===p.name&&h.step===steps[i].t))helpLog.push({name:p.name,step:steps[i].t});
+  });
+}
+
+/* Controls */
+$('next').onclick=()=>{if(i===steps.length-1)finish();else go(i+1)};
+$('back').onclick=()=>go(i-1);
+$('again').onclick=()=>{cancelClip();speak($('say').textContent)};
+$('end').onclick=finish;
+$('mfaClip').onclick=()=>{setPose('explain');speak(MFA_EXPLAIN)};
+
+function finish(){
+  flushHelp();clearInterval(waitInterval);cancelClip();stopSpeech();
+  $('session').hidden=true;$('done').hidden=false;$('projBtn').hidden=true;$('layoutBtn').hidden=true;
+  document.body.classList.remove('projector');
+  const s=$('summary');s.textContent='';
+  s.append(el('p','',cfg.session+' - '+cfg.date),
+    el('p','','Attendees ('+roster.length+'): '+roster.map(p=>p.name).join(', ')),
+    el('p','','Reached slide '+(i+1)+' of '+steps.length+'.'));
+  if(helpLog.length){
+    s.appendChild(el('p','','Flagged for IT follow-up:'));
+    const ul=el('ul');helpLog.forEach(h=>ul.appendChild(el('li','',h.name+' - '+h.step)));s.appendChild(ul);
+  }else s.appendChild(el('p','','Nobody was flagged for help.'));
+}
+$('copy').onclick=async()=>{
+  const t=$('summary').innerText;
+  try{await navigator.clipboard.writeText(t);$('copyNote').textContent='Copied.'}
+  catch(e){const r=document.createRange();r.selectNodeContents($('summary'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('copyNote').textContent='Select and copy the text above.'}
+};
+$('again2').onclick=()=>{$('done').hidden=true;$('setup').hidden=false;$('wifipw').value='';$('defpw').value='';$('copyNote').textContent=''};
+
+/* Ask Navi: Claude answers from the guide when allowed; otherwise whole-word matching on common problems */
+function faqAnswer(q){
+  const words=new Set(q.toLowerCase().match(/[a-z0-9'-]+/g)||[]);
+  const ql=' '+q.toLowerCase().replace(/[^a-z0-9' -]+/g,' ')+' ';
+  let best=null,bestScore=0;
+  FAQ_RULES.forEach(r=>{
+    const score=r.keys.filter(k=>k.indexOf(' ')>=0?ql.indexOf(' '+k+' ')>=0:words.has(k)).length;
+    if(score>bestScore){best=r;bestScore=score}
+  });
+  return best?best.ans:null;
+}
+$('ask').onclick=async()=>{
+  const q=$('q').value.trim();if(!q)return;
+  const out=$('answer');
+  const show=t=>{out.textContent=t;setPose('explain');speak(t)};
+  const fallback=()=>show(faqAnswer(q)||"I do not have that in the onboarding guide. Flag Help on the board so an IT helper can come over, or ask in #LiveIT on Slack (ithelp@freshworks.com if the portal is down).");
+  if(!sample){fallback();return}
+  $('ask').disabled=true;out.textContent='Navi is thinking...';
+  const prompt="You are Navi, the Freshworks IT Helpdesk host for a Mac onboarding session. Answer ONLY from the guide below, in at most 3 short sentences, and name the step. Do not invent menus, buttons or timings. If the guide does not cover it, say so and suggest flagging Help on the board or asking in #LiveIT. Never ask for or repeat any password.\n\nCurrent step: "+(steps[i]?steps[i].t:'none')+"\n\nGUIDE:\n"+KB+"\n\nQUESTION: "+q;
+  try{
+    const r=await sample([{role:'user',content:prompt}],{cache:false,modelTier:'quick',onText:({text})=>{out.textContent=text}});
+    out.textContent=r.text;setPose('explain');speak(r.text);
+  }catch(e){fallback()}
+  $('ask').disabled=false;
+};
+})();
+</script>
+
+</body></html>
