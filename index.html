@@ -1,4 +1,19 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+/* Autopilot (bot) mode: used when the page is opened with #auto=1 */
+body.bot{overflow:hidden}
+body.bot header,body.bot .controls,body.bot .steps,body.bot .progress-wrap,body.bot .panel,body.bot #setup{display:none!important}
+body.bot .session:not([hidden]){display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:14px;height:100vh;padding:12px;align-items:stretch;margin:0}
+body.bot .stage{display:flex;flex-direction:column;min-height:0;height:calc(100vh - 24px);overflow:hidden;gap:10px}
+body.bot .frame{flex:1;min-height:0;display:flex;flex-direction:column}
+body.bot .shot{flex:1;aspect-ratio:auto;min-height:0;position:relative}
+body.bot .shot img.slide-img{position:absolute;inset:0}
+body.bot .side{height:calc(100vh - 24px);overflow:hidden}
+body.bot .botframe{flex:none}
+body.bot .caption{flex:1;overflow:hidden}
+body.bot .side{display:flex;flex-direction:column;min-height:0;order:0}
+body.bot .bot-card{display:flex;flex-direction:column;height:100%}
+body.bot .caption .say{font-size:18px}
+</style></head><body>
 <title>Navi Onboarding Host</title>
 <meta name="claude:search" content="Presenter tool for a weekly Mac onboarding session. A robot host called Navi walks new hires through the setup slides one step at a time, speaking each step aloud, with a cohort progress board, wait timers, an Ask Navi helper and a wrap-up summary. Light and dark themes; looks like a clean slide-deck presenter app.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -313,6 +328,7 @@ body.projector .caption .say{font-size:20px}
 "use strict";
 const $=id=>document.getElementById(id);
 const NL=String.fromCharCode(10);
+const HP=new URLSearchParams(location.hash.slice(1));const AUTO=HP.get('auto')==='1';const GAP=Math.max(3,Number(HP.get('gap'))||10);let autoT=null;
 
 /* Poses: wave, explain, listen, highfive. Greeting and explaining poses switch to the talking loop while Navi speaks. */
 const POSES={
@@ -509,6 +525,7 @@ $('start').onclick=()=>{
   status={};helpLog=[];focusIdx=0;selectedRegion='ALL';
   $('setup').hidden=true;$('session').hidden=false;$('projBtn').hidden=false;$('layoutBtn').hidden=false;
   document.body.classList.add('navi-first');$('layoutBtn').textContent='Layout: Navi first';
+  if(AUTO){document.body.classList.add('bot');document.body.classList.remove('navi-first')}
   buildNav();i=-1;go(0);
 };
 function buildNav(){
@@ -552,7 +569,7 @@ function stopSpeech(){
 }
 function speak(text,after){
   stopSpeech();const my=spk;
-  const done=()=>{if(my!==spk)return;setSpeaking(false);if(after)after()};
+  let fired=false;const done=()=>{if(my!==spk||fired)return;fired=true;setSpeaking(false);if(after)after()};
   setSpeaking(true);
   const words=text.split(/\s+/).length;
   const timerFallback=()=>{fbTimer=setTimeout(done,Math.max(2500,words*380))};
@@ -563,6 +580,7 @@ function speak(text,after){
     if(lockedVoice)u.voice=lockedVoice;
     u.rate=1.02;u.onend=done;u.onerror=done;
     speechSynthesis.speak(u);
+    fbTimer=setTimeout(done,Math.max(2500,words*380)*2+4000);
   };
   /* One voice for the whole session: the engine is chosen on the first line and never mixed after that. */
   if(!engine)engine=tts?'tts':'web';
@@ -666,6 +684,7 @@ function renderLinksSlide(container){
 /* Go to a step */
 function go(k){
   if(k<0||k>=steps.length)return;
+  clearTimeout(autoT);
   if(i>=0&&i!==k)flushHelp();
   cancelClip();
   i=k;const st=steps[i];
@@ -686,7 +705,8 @@ function go(k){
 
   const p=who();status={};focusIdx++;
   $('checkInLabel').textContent=st.say.indexOf('{who}')>=0?'Checking in: '+p.first:'';
-  const line=st.say.replace(/\{who\}/g,p.first).replace(/\{all\}/g,listNames(roster));
+  let line=st.say.replace(/\{who\}/g,p.first).replace(/\{all\}/g,listNames(roster));
+  if(AUTO)line=line.replace(/shown under my caption/g,'that your presenter shares in the Zoom chat');
   const prefix=i===0?"Welcome, "+listNames(roster)+"! I'm Navi from Freshworks IT, and I'll walk you through your Mac setup today. ":'';
   $('say').textContent=prefix+line;
   showSecret(st);renderBoard(p);
@@ -694,11 +714,20 @@ function go(k){
 
   setPose(st.pose);
   /* The intro clip plays first, then Navi speaks the welcome and the step. */
-  if(st.video&&i===0)playClip(st.video,()=>speak(prefix+line));
-  else speak(prefix+line);
+  const nxt=AUTO?()=>autoAfter(k,st):null;
+  if(st.video&&i===0)playClip(st.video,()=>speak(prefix+line,nxt));
+  else speak(prefix+line,nxt);
+}
+function autoAfter(k,st){
+  if(!AUTO||i!==k)return;
+  const next=()=>{if(i===k&&k<steps.length-1)go(k+1)};
+  if(st.mfa&&!st._mfaDone){st._mfaDone=true;setPose('explain');speak(MFA_EXPLAIN,()=>autoAfter(k,st));return}
+  if(st.waitSec){if(!waitRunning)$('waitToggle').click();autoT=setTimeout(next,(st.waitSec+12)*1000);return}
+  autoT=setTimeout(next,GAP*1000);
 }
 function showSecret(st){
   const s=$('secret');s.textContent='';s.hidden=true;if(!st.secret)return;
+  if(AUTO){s.appendChild(el('div','','Your presenter will share this in the Zoom chat.'));s.hidden=false;return}
   const rows=[];
   if(st.secret==='wifi'){rows.push(['Wi-Fi network',cfg.ssid||'(not set)']);rows.push(['Wi-Fi password',cfg.wifipw||'(not set)'])}
   if(st.secret==='pw')rows.push(['One-time password',cfg.defpw||'(not set)']);
@@ -790,6 +819,12 @@ $('ask').onclick=async()=>{
   }catch(e){fallback()}
   $('ask').disabled=false;
 };
+
+if(AUTO){
+  const r=HP.get('r')||'';
+  document.body.classList.add('bot');
+  if(r){$('roster').value=r.split('~').join(NL);setTimeout(()=>$('start').click(),600)}
+}
 })();
 </script>
 
